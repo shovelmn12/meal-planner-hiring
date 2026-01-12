@@ -1,67 +1,134 @@
-# Payload Blank Template
+# Meal Planner - Payload CMS Backend Challenge
 
-This template comes configured with the bare minimum to get started on anything you need.
+This repository contains a digitized solution for the meal ordering workflow in an elderly care home, built with **Payload CMS 3.0**, **Next.js 15**, and **PostgreSQL**.
 
-## Quick start
+It replaces the manual paper-based process with a role-based digital system for **Caregivers** (to capture orders) and **Kitchen Staff** (to plan preparation).
 
-This template can be deployed directly from our Cloud hosting and it will setup MongoDB and cloud S3 object storage for media.
+## 🚀 How to Run Locally
 
-## Quick Start - local setup
+### Prerequisites
+* Node.js (v18 or higher)
+* pnpm (recommended) or npm/yarn
+* A running PostgreSQL database (Docker instructions below)
 
-To spin up this template locally, follow these steps:
+### Database Setup (Docker)
 
-### Clone
+If you don't have a local PostgreSQL instance, you can spin one up quickly using Docker:
 
-After you click the `Deploy` button above, you'll want to have standalone copy of this repo on your machine. If you've already cloned this repo, skip to [Development](#development).
+```bash
+docker run --name meal-planner -e POSTGRES_PASSWORD=password -e POSTGRES_USER=postgres -e POSTGRES_DB=meal-planner -p 5432:5432 -d postgres:latest
+```
 
-### Development
+### Installation
 
-1. First [clone the repo](#clone) if you have not done so already
-2. `cd my-project && cp .env.example .env` to copy the example environment variables. You'll need to add the `MONGODB_URL` from your Cloud project to your `.env` if you want to use S3 storage and the MongoDB database that was created for you.
+1. **Clone the repository:**
+```bash
+git clone <your-repo-url>
+cd <your-repo-name>
+```
 
-3. `pnpm install && pnpm dev` to install dependencies and start the dev server
-4. open `http://localhost:3000` to open the app in your browser
 
-That's it! Changes made in `./src` will be reflected in your app. Follow the on-screen instructions to login and create your first admin user. Then check out [Production](#production) once you're ready to build and serve your app, and [Deployment](#deployment) when you're ready to go live.
+2. **Install dependencies:**
+```bash
+pnpm install
+```
 
-#### Docker (Optional)
 
-If you prefer to use Docker for local development instead of a local MongoDB instance, the provided docker-compose.yml file can be used.
+3. **Environment Setup:**
+Copy the example environment file.
+```bash
+cp .env.example .env
+```
 
-To do so, follow these steps:
+4. **Run the project:**
+```bash
+pnpm dev
+```
 
-- Modify the `MONGODB_URL` in your `.env` file to `mongodb://127.0.0.1/<dbname>`
-- Modify the `docker-compose.yml` file's `MONGODB_URL` to match the above `<dbname>`
-- Run `docker-compose up` to start the database, optionally pass `-d` to run in the background.
 
-## How it works
+5. **Access the App:**
+* **Frontend / Login:** [http://localhost:3000](https://www.google.com/search?q=http://localhost:3000)
+* **Payload Admin Panel:** [http://localhost:3000/admin](https://www.google.com/search?q=http://localhost:3000/admin)
 
-The Payload config is tailored specifically to the needs of most websites. It is pre-configured in the following ways:
 
-### Collections
 
-See the [Collections](https://payloadcms.com/docs/configuration/collections) docs for details on how to extend this functionality.
+---
 
-- #### Users (Authentication)
+## 🌱 Seed Data & Credentials
 
-  Users are auth-enabled collections that have access to the admin panel.
+On the first run (`onInit`), a seed script automatically populates the database with users, residents, and sample meal orders to demonstrate the workflow.
 
-  For additional help, see the official [Auth Example](https://github.com/payloadcms/payload/tree/main/examples/auth) or the [Authentication](https://payloadcms.com/docs/authentication/overview#authentication-overview) docs.
+**Login Credentials:**
 
-- #### Media
+| Role | Email | Password | Access |
+| --- | --- | --- | --- |
+| **Admin** | `admin@example.com` | `test` | Full System Access |
+| **Caregiver** | `caregiver@example.com` | `test` | Caregiver Dashboard Only |
+| **Kitchen** | `kitchen@example.com` | `test` | Kitchen Dashboard Only |
 
-  This is the uploads enabled collection. It features pre-configured sizes, focal point and manual resizing to help you manage your pictures.
+*Note: The seed script ensures that sample orders include a mix of "Pending", "Prepared", and "Missing" statuses across different meal types.*
 
-### Docker
+---
 
-Alternatively, you can use [Docker](https://www.docker.com) to spin up this template locally. To do so, follow these steps:
+## 🏗️ Design Decisions
 
-1. Follow [steps 1 and 2 from above](#development), the docker-compose file will automatically use the `.env` file in your project root
-1. Next run `docker-compose up`
-1. Follow [steps 4 and 5 from above](#development) to login and create your first admin user
+### 1. Data Model Structure
 
-That's it! The Docker instance will help you get up and running quickly while also standardizing the development environment across your teams.
+I chose a relational approach using **PostgreSQL** to strictly link Residents to Orders.
 
-## Questions
+* **Users Collection:** Handles authentication and role assignment (`admin`, `caregiver`, `kitchen`).
+* **Residents Collection:** Stores static data (Name, Room, Station, Dietary Restrictions). This is separated from orders to ensure data normalization—if a resident moves rooms, we update them in one place.
+* **Orders Collection:**
+* Linked to `Resident` via a relationship field.
+* **Block-Based Meal Field:** I implemented the meal data using Payload **Blocks**. Since Breakfast, Lunch, and Dinner require completely different data structures (schemas), Blocks allow for this flexibility within a single collection.
+* **Single Source of Truth:** The system enforces a **"one block per order"** rule. This ensures that a single Order document corresponds strictly to one specific meal event, simplifying the kitchen aggregation logic and preventing data inconsistency.
+* Includes a `status` field (`pending`, `prepared`, `ready`, `missing`) to drive the kitchen workflow state machine.
 
-If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+
+
+### 2. Access Control Implementation
+
+Security is implemented at two layers:
+
+**A. Collection Level (Payload Config):**
+
+* **Residents:** Publicly readable by authenticated staff, but writable only by Admins.
+* **Orders:**
+* **Caregivers:** Can `create` and `read` orders.
+* **Kitchen:** Can `read` and `update` (status only), but cannot `create` or `delete`.
+* **Admins:** Full access.
+
+
+* **Admin Panel:** Access to `/admin` is strictly locked to the `admin` role using the `access.admin` property in the Users collection.
+
+**B. Route Level (Middleware & Frontend):**
+
+* **Middleware:** intercepts requests to `/admin`, `/kitchen`, and `/caregivers`. It verifies the `payload-token` cookie exists.
+* **Client-Side Checks:** Dashboards perform an additional check on mount (`/api/users/me`) to ensure the logged-in user has the specific role required for that dashboard, redirecting unauthorized users immediately.
+
+### 3. Kitchen Dashboard & Aggregation
+
+The Kitchen Dashboard was designed as a "Mission Control" center.
+
+* **Aggregation:** Instead of relying on heavy database aggregation queries, the dashboard fetches daily orders and computes stats client-side using `useMemo`. This allows for instant filtering (by status or meal type) without re-fetching data.
+* **Standard Plan Handling:** The system flags orders marked as "Standard Plan". In the ingredient summary, these are counted separately to ensure the kitchen knows how many default trays to prep vs. custom orders.
+* **State Machine:** The status flow is enforced (Pending -> Prepared -> Ready), including a dedicated **"Missing Ingredients"** state to flag blockers. This allows staff to skip problematic trays and return to them later, providing clear visual feedback in a busy environment.
+
+---
+
+## 🧩 Challenges & Solutions
+
+**Challenge 1: Handling "Standard Plan" ambiguity**
+
+* *Issue:* The paper forms have a checkbox for "According to Plan". This obscures the actual ingredients needed.
+* *Solution:* In the Kitchen Dashboard, "Standard Plan" is treated as a distinct category in the aggregation view. This ensures the staff knows exactly how many standard trays to make, while custom requests (e.g., "No Fish") are listed explicitly.
+
+**Challenge 2: Type Safety with Payload**
+
+* *Issue:* Ensuring the frontend dashboards were fully typed against the backend schema.
+* *Solution:* Generated TypeScript interfaces using `payload generate:types`. The frontend components import `Resident` and `Order` types directly from `@/payload-types`, ensuring that if the schema changes, the build will fail if the frontend isn't updated.
+
+**Challenge 3: Optimizing for Tablet Use (Caregivers)**
+
+* *Issue:* Caregivers walk around and need speed.
+* *Solution:* The Caregiver Dashboard uses large touch targets, modal-based entry for specific residents, and visual status indicators (Green for ordered, Orange for pending) to allow "at a glance" status checks of the entire hallway/station.

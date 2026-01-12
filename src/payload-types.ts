@@ -68,7 +68,8 @@ export interface Config {
   blocks: {};
   collections: {
     users: User;
-    media: Media;
+    residents: Resident;
+    orders: Order;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -77,19 +78,20 @@ export interface Config {
   collectionsJoins: {};
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
-    media: MediaSelect<false> | MediaSelect<true>;
+    residents: ResidentsSelect<false> | ResidentsSelect<true>;
+    orders: OrdersSelect<false> | OrdersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: string;
+    defaultIDType: number;
   };
-  fallbackLocale: null;
+  fallbackLocale: ('false' | 'none' | 'null') | false | null | ('en' | 'de') | ('en' | 'de')[];
   globals: {};
   globalsSelect: {};
-  locale: null;
+  locale: 'en' | 'de';
   user: User & {
     collection: 'users';
   };
@@ -121,7 +123,8 @@ export interface UserAuthOperations {
  * via the `definition` "users".
  */
 export interface User {
-  id: string;
+  id: number;
+  role: 'admin' | 'caregiver' | 'kitchen';
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -142,29 +145,78 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media".
+ * via the `definition` "residents".
  */
-export interface Media {
-  id: string;
-  alt: string;
+export interface Resident {
+  id: number;
+  name: string;
+  roomNumber: string;
+  dietaryRestrictions?: string | null;
+  flags?: ('high_calorie' | 'diabetic' | 'vegetarian' | 'pureed')[] | null;
   updatedAt: string;
   createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orders".
+ */
+export interface Order {
+  id: number;
+  status: 'pending' | 'prepared' | 'ready' | 'missing';
+  date: string;
+  resident: number | Resident;
+  meal: (
+    | {
+        standardPlan?: boolean | null;
+        bread?: ('roll' | 'wholegrain_roll' | 'grey_bread' | 'wholegrain_bread' | 'white_bread' | 'crispbread') | null;
+        puree?: boolean | null;
+        preparation?: ('sliced' | 'smeared') | null;
+        spreads?: ('butter' | 'margarine' | 'jam' | 'diabetic_jam' | 'honey' | 'cheese' | 'quark' | 'sausage')[] | null;
+        beverage?: ('coffee' | 'tea' | 'milk_hot' | 'milk_cold') | null;
+        additions?: ('sugar' | 'sweetener' | 'creamer')[] | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'breakfast';
+      }
+    | {
+        portionSize?: ('small' | 'large' | 'vegetarian') | null;
+        soup?: boolean | null;
+        dessert?: boolean | null;
+        specialPrep?: ('none' | 'pureed_food' | 'pureed_meat' | 'sliced_meat' | 'mashed_potatoes') | null;
+        restrictions?: ('no_fish' | 'fingerfood' | 'only_sweet')[] | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'lunch';
+      }
+    | {
+        standardPlan?: boolean | null;
+        bread?: ('grey_bread' | 'wholegrain_bread' | 'white_bread' | 'crispbread') | null;
+        preparation?: ('sliced' | 'smeared') | null;
+        spreads?: ('butter' | 'margarine')[] | null;
+        soup?: boolean | null;
+        puree?: boolean | null;
+        noFish?: boolean | null;
+        beverage?: ('tea' | 'cocoa' | 'milk_hot' | 'milk_cold') | null;
+        additions?: ('sugar' | 'sweetener')[] | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'dinner';
+      }
+  )[];
+  notes?: {
+    highCalorie?: boolean | null;
+    dislikes?: string | null;
+    other?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: string;
+  id: number;
   key: string;
   data:
     | {
@@ -181,20 +233,24 @@ export interface PayloadKv {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: string;
+  id: number;
   document?:
     | ({
         relationTo: 'users';
-        value: string | User;
+        value: number | User;
       } | null)
     | ({
-        relationTo: 'media';
-        value: string | Media;
+        relationTo: 'residents';
+        value: number | Resident;
+      } | null)
+    | ({
+        relationTo: 'orders';
+        value: number | Order;
       } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   updatedAt: string;
   createdAt: string;
@@ -204,10 +260,10 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: string;
+  id: number;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   key?: string | null;
   value?:
@@ -227,7 +283,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: string;
+  id: number;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -238,6 +294,7 @@ export interface PayloadMigration {
  * via the `definition` "users_select".
  */
 export interface UsersSelect<T extends boolean = true> {
+  role?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
@@ -257,21 +314,76 @@ export interface UsersSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media_select".
+ * via the `definition` "residents_select".
  */
-export interface MediaSelect<T extends boolean = true> {
-  alt?: T;
+export interface ResidentsSelect<T extends boolean = true> {
+  name?: T;
+  roomNumber?: T;
+  dietaryRestrictions?: T;
+  flags?: T;
   updatedAt?: T;
   createdAt?: T;
-  url?: T;
-  thumbnailURL?: T;
-  filename?: T;
-  mimeType?: T;
-  filesize?: T;
-  width?: T;
-  height?: T;
-  focalX?: T;
-  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orders_select".
+ */
+export interface OrdersSelect<T extends boolean = true> {
+  status?: T;
+  date?: T;
+  resident?: T;
+  meal?:
+    | T
+    | {
+        breakfast?:
+          | T
+          | {
+              standardPlan?: T;
+              bread?: T;
+              puree?: T;
+              preparation?: T;
+              spreads?: T;
+              beverage?: T;
+              additions?: T;
+              id?: T;
+              blockName?: T;
+            };
+        lunch?:
+          | T
+          | {
+              portionSize?: T;
+              soup?: T;
+              dessert?: T;
+              specialPrep?: T;
+              restrictions?: T;
+              id?: T;
+              blockName?: T;
+            };
+        dinner?:
+          | T
+          | {
+              standardPlan?: T;
+              bread?: T;
+              preparation?: T;
+              spreads?: T;
+              soup?: T;
+              puree?: T;
+              noFish?: T;
+              beverage?: T;
+              additions?: T;
+              id?: T;
+              blockName?: T;
+            };
+      };
+  notes?:
+    | T
+    | {
+        highCalorie?: T;
+        dislikes?: T;
+        other?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
